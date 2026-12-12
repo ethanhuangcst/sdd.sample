@@ -11,9 +11,9 @@
 
 | 用途 | 技术 |
 | --- | --- |
-| 应用 | Next.js 16、React 19、TypeScript、Tailwind CSS 4 |
-| 对话 | `openai` SDK，Quanzil chat completions |
-| 图像 | Gemini `generateContent`，不用 `openai` 的 images 方法 |
+| 应用 | Next.js 16.5、React 19.3、TypeScript、Tailwind CSS 4.3 |
+| 对话 | `openai` SDK 7.x，HappyCode chat completions，模型 `gpt-6.2-sol` |
+| 图像 | Gemini `generateContent`，模型 `gemini-nano-banana-3`。不用 `openai` 的 images 方法，也不用 `POST /v1/images/generations` |
 | 测试 | Vitest |
 
 
@@ -22,21 +22,28 @@
 ### 对话
 
 ```env
-QUANZIL_API_KEY=
-QUANZIL_BASE_URL=https://quanzil.com/v1
-QUANZIL_CHAT_MODEL=gpt-6.1-sol
+HAPPYCODEAPI_CHAT_API_KEY=
+HAPPYCODEAPI_CHAT_BASE_URL=https://happycodeapi.com/v1
+HAPPYCODEAPI_CHAT_MODEL=gpt-6.2-sol
 ```
 
-用 `openai` SDK，创建时传入上面的 Key 和 base URL。不要再设置 `OPENAI_API_KEY` 或 `OPENAI_BASE_URL`。用 `max_completion_tokens`，不用 `max_tokens`。`choices[0].message.content` 为空即失败。
+提供方是 HappyCode。用 `openai` SDK，创建时传入上面的 Key 和 base URL，并设置 `defaultHeaders` 的 `User-Agent` 为 `Mozilla/5.0`。不要再设置 `OPENAI_API_KEY` 或 `OPENAI_BASE_URL`。用 `max_completion_tokens`，不用 `max_tokens`。状态总结、行程、穿搭各是一次文字输出，每次把 `max_completion_tokens` 设为 1200。提示词里的字数不拿来设置这个上限。`choices[0].message.content` 为空即失败，包括 `finish_reason` 为 `length`。不要用图像那把 Key 调对话。
 
 ### 图像
 
 ```env
-QUANZIL_IMAGE_MODEL=gemini-3.1-flash-lite-image
-QUANZIL_IMAGE_URL=https://quanzil.com/v1beta/models/gemini-3.1-flash-lite-image:generateContent
+HAPPYCODEAPI_IMAGE_API_KEY=
+HAPPYCODEAPI_IMAGE_MODEL=gemini-nano-banana-3
+HAPPYCODEAPI_IMAGE_URL=https://us.happycodeapi.com/v1beta/models/gemini-nano-banana-3:generateContent
 ```
 
-`POST` 该 URL。请求头 `Authorization: Bearer <QUANZIL_API_KEY>`。正文带 `generationConfig.responseModalities: ["IMAGE"]`。有照片时 `parts` 含文本和 `inlineData`。`mimeType` 用照片本身的类型：`image/png`、`image/jpeg`、`image/webp`、`image/heic`、`image/heif`。先把长边缩到约 1024px。1×1 图片会 400。不要设置 `imageConfig.imageSize`。结果在 `candidates[0].content.parts[].inlineData`。没有 `inlineData` 即失败。读不到照片就报错，禁止改成不带照片的请求。
+图像用自己的 Key 和主机，不与对话共用。`POST` 该 URL。请求头 `Authorization: Bearer <HAPPYCODEAPI_IMAGE_API_KEY>`、`Content-Type: application/json`、`User-Agent`。
+
+- 正文带 `generationConfig.responseModalities: ["IMAGE"]`，以及 `imageConfig.aspectRatio` 为 `3:4`、`imageConfig.imageSize` 为 `1K`。不要把 `imageSize` 设为 `512`。
+- 有照片时 `parts` 含文本和 `inlineData`。`mimeType` 用照片本身的类型：`image/png`、`image/jpeg`、`image/webp`、`image/heic`、`image/heif`。
+- 照片由用户控制上传：长边约 2048px 以内、文件 2MB 以内。应用不做缩图。
+- 结果在 `candidates[0].content.parts[].inlineData`。没有 `inlineData` 即失败。读不到照片就报错，禁止改成不带照片的请求。
+- 生图请求 75 秒超时。超时按该区域失败处理，不重试。界面不显示「超时」。
 
 ### 百度地图
 
@@ -52,7 +59,7 @@ BAIDUMAP_RET_COORDTYPE=gcj02ll
 - 逆地理编码：`GET {BAIDUMAP_REVERSE_GEOCODING_URL}?location={纬度},{经度}&output=json&ak={KEY}&coordtype=gcj02ll&ret_coordtype={RET_COORDTYPE}`。城市名和 `adcode` 取自 `result.addressComponent`。省辖县或县级市的 `city` 可能为空，此时所在城市用 `district`
 - 周边餐饮：`GET {BAIDUMAP_PLACE_SEARCH_URL}?query={菜系}&tag=美食&location={纬度},{经度}&radius=5000&scope=2&page_size=20&filter=industry_type:cater|sort_name:distance|sort_rule:1&output=json&ak={KEY}&ret_coordtype={RET_COORDTYPE}`
 - 百度默认返回 BD-09 坐标；`ret_coordtype=gcj02ll` 返回国测局坐标。接口的 `location` 参数顺序是纬度,经度
-- 检索结果用 GCJ-02。发给 Open-Meteo 之前，用公开的 GCJ-02 转 WGS-84 迭代在本地换算，不安装坐标库。中国境外的坐标不必换算。百度不提供 WGS-84 输出
+- 检索结果用 GCJ-02。发给 Open-Meteo 之前，用公开的 GCJ-02 转 WGS-84 迭代在本地换算，不安装坐标库。中国境外的坐标不必换算。百度不提供 WGS-84 输出。坐标转换接口转 WGS-84 返回 `status=4`
 - 只发上面这一次周边检索。名称、距离、地址、类型、电话用这一次的返回。距离取 `detail_info.distance`。不按行再请求详情
 - 浏览器打开 `https://api.map.baidu.com/marker?location={纬度},{经度}&title={店名}&content={地址}&output=html&coord_type=gcj02&src=webapp.myday.myday`。`coord_type=gcj02` 必传，否则位置偏移。不加载 JS API
 - Key 只放查询参数，只在服务端使用
@@ -68,6 +75,8 @@ BAIDUMAP_RET_COORDTYPE=gcj02ll
 | 82 | `Asia/Macau` |
 | 71 | `Asia/Taipei` |
 | 其他已成功的结果 | `Asia/Shanghai` |
+
+`adcode` 覆盖港澳台时，百度控制台需开通全球逆地理编码。未开通时，这些前缀不会出现在成功结果里。
 
 - 用 `Intl.DateTimeFormat`，`timeZone` 设为上表的 IANA，算出该地点的当地日期和时间。不要用浏览器系统时区代替。不要用经度除以 15 估算。
 - 周岁里的「今天」用这个 IANA 的当地日历日期。未到今年生日则减一岁。
@@ -127,7 +136,7 @@ OPEN_METEO_BASE_URL=https://api.open-meteo.com/v1
 - 依赖一律从 npmmirror 镜像安装：默认 npmjs 源在大陆网络不可达，直接用镜像，不要先试默认源、失败后再换。
 - 尚无 `web/package.json` 时，在工作区根目录执行下面这一条。`web/` 不存在或是空目录都可以。不要停在创建工具的提问上：
   ```
-  npm_config_registry=https://registry.npmmirror.com npx create-next-app@16 web --yes --ts --tailwind --eslint --app --no-src-dir --use-npm
+  npm_config_registry=https://registry.npmmirror.com npx create-next-app@16.5 web --yes --ts --tailwind --eslint --app --no-src-dir --use-npm
   ```
   这条命令会自己安装 Next.js 依赖。不要在它之后再无目的地执行 `npm install`。
 - 然后在 `web/` 安装本项目额外的包：
@@ -137,6 +146,7 @@ OPEN_METEO_BASE_URL=https://api.open-meteo.com/v1
   ```
 
 - 已有 `web/package.json` 和 `web/package-lock.json` 时，不要再跑 `create-next-app`。在 `web/` 执行 `npm ci --registry=https://registry.npmmirror.com`。不要用 `npm install` 改写已有 lockfile。lockfile 里还没有上面这些包时，再按上一条安装命令补上。
+- 禁止 `npm config set registry`，禁止提交项目 `.npmrc`。TypeScript 用 `create-next-app` 安装的版本，建工程时不改成 7.0。
 - peer 依赖失败时，给失败的那条 `npm install` 加上 `--legacy-peer-deps` 再装一次。不要改 `@types/node` 的版本。
 
 ### 第二步：生成密钥
@@ -159,7 +169,7 @@ OPEN_METEO_BASE_URL=https://api.open-meteo.com/v1
 
 ### 验收测试
 
-测试照片是 `specs/test-img.png`。它是一张 200×200 的真人 PNG，不是 1×1。组件测试不使用它。文件选择框无法操作时，用这张图作为这次请求的照片，然后继续。不要为此改上传实现，也不要把照片写入磁盘。
+测试照片是 `specs/test-img.png`。它是一张 200×200 的真人 PNG。组件测试不使用它。文件选择框无法操作时，用这张图作为这次请求的照片，然后继续。不要为此改上传实现，也不要把照片写入磁盘。
 
 两条夹具测试通过后，在 `web/` 执行 `npm run dev`。在浏览器里只走一遍下面的路径。走通后，在回复里给出本地地址，然后停止。
 

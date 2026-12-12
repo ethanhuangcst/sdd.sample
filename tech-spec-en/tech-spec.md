@@ -17,17 +17,17 @@
 
 ## 2. Stack
 
-Majors below (reference date 2026-10). The exact patch follows the project's `package.json` and lockfile. TypeScript 7.0 is the target; when `create-next-app` creates the project, use the TypeScript that command installs. Do not change it to 7.0 while creating the project.
+Majors below (reference date 2026-12). The exact patch follows the project's `package.json` and lockfile. TypeScript 7.0 is the target; when `create-next-app` creates the project, use the TypeScript that command installs. Do not change it to 7.0 while creating the project.
 
 | Category | Tech | Major |
 | --- | --- | --- |
-| Framework | Next.js (App Router) | 16.4 |
+| Framework | Next.js (App Router) | 16.5 |
 | UI / language | React, TypeScript | 19.3, 7.0 |
 | Styles | Tailwind CSS | 4.3 |
 | State / forms | React Query, Zustand, RHF + Zod + `@hookform/resolvers` | 5.x, 5.x, 7.x + 4.x |
 | Storage | Local JSON (`data/`), no database | — |
 | AI SDK | `openai` SDK for chat only; image uses Gemini `generateContent` (see section 3) | 7.x (6→7 has breaking changes; follow the official migration guide when upgrading) |
-| Test | Vitest, RTL, Playwright | 5.x, 16.x, 1.64 |
+| Test | Vitest, RTL, Playwright | 5.x, 16.x, 1.66 |
 
 ## 3. Capabilities
 
