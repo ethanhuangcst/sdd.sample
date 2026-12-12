@@ -13,7 +13,6 @@
 - 项目文档在仓库根的 `<项目>/` 目录。代码按类型分目录：Next.js 用 `web/`，RAG 用 `rag/`，MCP 用 `mcp/`。
 - 最小依赖：第 2 节列出可选用的技术，不是每个项目都要装齐。只安装该项目需求点名的包。TypeScript 由 `create-next-app` 选定并安装。
 - 本地文件存储：持久化用本地文件，放在项目的 `data/`。不使用数据库，不使用 ORM。
-- 同一地区有多家供应商时（如地图的高德与百度），用项目需求指定的那一家。
 
 ## 2.技术栈
 
@@ -123,7 +122,7 @@ HAPPYCODEAPI_IMAGE_URL=https://us.happycodeapi.com/v1beta/models/gemini-nano-ban
 #### 性能要求
 
 - 参考图和短提示词齐了就发出。同一次等待里，不要在图像前面再串一次对话。
-- 图像单独等待。不要用地图或天气的短等待去切断仍在生成的图。
+- 图像单独等待。不要用天气的短等待去切断仍在生成的图。
 - 全身图用 `imageConfig.aspectRatio` `3:4` 和 `imageConfig.imageSize` `1K`。同一张 200×200 PNG 上，这次比不设 `imageConfig` 少约 10 秒，输出 864×1152。
 
 #### 关键陷阱
@@ -132,133 +131,6 @@ HAPPYCODEAPI_IMAGE_URL=https://us.happycodeapi.com/v1beta/models/gemini-nano-ban
 - 该模型 id 须出现在图像 Key 对 `https://us.happycodeapi.com/v1/models` 的结果里。不要用对话 Key 调这个地址。
 - 不要把 `imageConfig.imageSize` 设为 `512`。这次它返回 HTTP 200，但图是 3504×4672，耗时 44.0 秒，比默认更慢。
 - 文本已可用时，不要把文本 LLM 与图像串在同一关键路径上。
-
-
-### 地图
-
-- 同一地区有多家供应商（中国大陆有高德与百度），用项目需求指定的那一家。
-- 三家共同的规则：
-1. Key 只在服务端使用，禁止 `NEXT_PUBLIC_*`；
-2. 浏览器打开各自的链接，不加载 JS API；
-3. 同一个地点只做一次地理编码；
-4. 半径与检索次数由该项目需求决定，需求没有写明可以扩大范围时，不要加大半径再查。
-
-#### 高德（AMap）— 中国大陆
-
-##### 环境配置
-
-```env
-AMAP_API_KEY=
-AMAP_HOST=https://restapi.amap.com
-# GET {AMAP_HOST}/v3/geocode/geo?address={地址}&key=${AMAP_API_KEY}
-# GET {AMAP_HOST}/v5/place/text?keywords={关键词}&key=${AMAP_API_KEY}
-# GET {AMAP_HOST}/v5/place/around?location={经度},{纬度}&radius=3000&key=${AMAP_API_KEY}
-# GET {AMAP_HOST}/v5/direction/walking?origin={经度},{纬度}&destination={经度},{纬度}&key=${AMAP_API_KEY}
-```
-
-##### 请求
-
-- `location`、`origin`、`destination` 都是经度,纬度。HTTP 200 且 `status` 为 `1`、`infocode` 为 `10000` 才算成功。2026-12-12 四条路径按上面的查询参数实测，`infocode` 均为 `10000`。
-- 地理编码在 `/v3`，关键字搜索、周边搜索、步行路线在 `/v5`；不要设一个 `/v3` 的 base 盖住全部接口。
-- 周边餐饮检索（项目要按菜系找附近餐厅时用）：
-  - 用 `GET /v5/place/around`，不用 `/v5/place/text`。`location` 为 GCJ-02 经度,纬度，`radius` 单位是米，餐饮类型 `types=050000`，检索词用用户输入的文字。
-  - 有结果就停：先检索词加 `types=050000`，再只检索词，最后只 `types=050000`。
-
-##### 性能要求
-
-- 天气和餐厅用当前地点的坐标；出生城市是另一地点时各编码一次。
-
-##### 关键陷阱
-
-- Key 放查询参数 `key`，不放请求头。浏览器打开 `https://uri.amap.com/marker?position=经度,纬度`。
-- 浏览器定位与 Open-Meteo 用 WGS-84；高德 REST 用 GCJ-02。发给 Open-Meteo 前用公开迭代在本地换算，不安装坐标库；中国境外的坐标不必换算；周边检索保持 GCJ-02。
-- 是否在中国大陆用返回的 `adcode` 判断：71、81、82 开头分别是台湾、香港、澳门，都不是中国大陆；正向地理编码没有结果按解析失败处理。浏览器定位坐标先走 `GET /v3/geocode/regeo?location={经度},{纬度}`，再用 `adcode` 判断；不写经纬度方框。
-
-#### 百度（Baidu Maps）— 中国大陆
-
-##### 环境配置
-
-```env
-BAIDUMAP_API_KEY=
-BAIDUMAP_GEOCODING_URL=https://api.map.baidu.com/geocoding/v3/
-BAIDUMAP_REVERSE_GEOCODING_URL=https://api.map.baidu.com/reverse_geocoding/v3/
-BAIDUMAP_PLACE_SEARCH_URL=https://api.map.baidu.com/place/v2/search
-BAIDUMAP_RET_COORDTYPE=gcj02ll
-```
-
-##### 请求
-
-- 正向地理编码：`GET {BAIDUMAP_GEOCODING_URL}?address={地址}&output=json&ak={KEY}&ret_coordtype={RET_COORDTYPE}`。`status` 为 `0` 才算成功。
-- 逆地理编码：`GET {BAIDUMAP_REVERSE_GEOCODING_URL}?location={纬度},{经度}&output=json&ak={KEY}&coordtype=gcj02ll&ret_coordtype={RET_COORDTYPE}`。城市名和 `adcode` 取自 `result.addressComponent`；省辖县或县级市的 `city` 可能为空，此时用 `district`。
-- 周边检索：`GET {BAIDUMAP_PLACE_SEARCH_URL}?query={关键词}&tag={分类}&location={纬度},{经度}&radius={米}&scope=2&page_size=20&filter=industry_type:cater|sort_name:distance|sort_rule:1&output=json&ak={KEY}&ret_coordtype={RET_COORDTYPE}`。`page_size` 最大 20；餐饮用 `tag=美食`；半径、检索词与次数由项目需求决定。
-- 2026-11-08 实测：地理编码、周边检索、逆地理编码、轻量级步行路线四组接口均返回 `status=0`。2026-12-12 没有复测，因为 `specs/.secrets` 里没有 `BAIDUMAP_API_KEY`。
-
-##### 性能要求
-
-- 同一个地点做一次正向加一次逆地理编码，两者串行（逆地理依赖正向的坐标）。
-
-##### 关键陷阱
-
-- 百度默认返回 BD-09 坐标；`ret_coordtype=gcj02ll` 返回国测局坐标。接口的 `location` 参数顺序是纬度,经度，与高德相反。
-- 检索结果用 GCJ-02；发给 Open-Meteo 前本地换算 WGS-84。百度不提供 WGS-84 输出（坐标转换接口转 WGS-84 返回 `status=4`）。
-- Key 只放查询参数。浏览器打开 `https://api.map.baidu.com/marker?location={纬度},{经度}&title={名称}&content={内容}&output=html&coord_type=gcj02&src=webapp.{公司}.{应用}`；`coord_type=gcj02` 必传，否则位置偏移；`src` 必选。
-- 需要本地时间时，用逆地理编码的 `adcode` 映射 IANA 时区：`65`→`Asia/Urumqi`，`81`→`Asia/Hong_Kong`，`82`→`Asia/Macau`，`71`→`Asia/Taipei`，其他成功结果→`Asia/Shanghai`。`adcode` 是区县级码，前两位省份足够判断；覆盖港澳台需在控制台开通全球逆地理编码服务。
-
-#### Google Maps — 中国大陆以外（含香港、澳门）
-
-##### 环境配置
-
-```env
-GOOGLE_MAPS_API_KEY=
-GOOGLE_MAPS_GEOCODE_URL=https://maps.googleapis.com/maps/api/geocode/json
-GOOGLE_MAPS_DIRECTIONS_URL=https://maps.googleapis.com/maps/api/directions/json
-GOOGLE_MAPS_PLACES_SEARCH_NEARBY_URL=https://places.googleapis.com/v1/places:searchNearby
-GOOGLE_MAPS_PLACES_SEARCH_TEXT_URL=https://places.googleapis.com/v1/places:searchText
-GOOGLE_MAPS_PLACES_PHOTO_PREFIX=https://places.googleapis.com/v1
-GOOGLE_MAPS_FIELD_MASK=places.displayName,places.formattedAddress,places.location,places.photos
-```
-
-##### 请求
-
-- 地理编码：`GET ${GOOGLE_MAPS_GEOCODE_URL}?address={地址}&key=${GOOGLE_MAPS_API_KEY}`。`status` 为 `OK` 才算成功。坐标是 WGS-84，顺序纬度,经度（与高德相反）。2026-12-12 实测 `Hong Kong` 返回 `OK`，`country` 短码为 `HK`。
-- 路线：`GET ${GOOGLE_MAPS_DIRECTIONS_URL}?origin={纬度},{经度}&destination={纬度},{经度}&mode=walking&key=${GOOGLE_MAPS_API_KEY}`。2026-12-12 实测返回 `OK`。
-- 周边检索：`POST` searchNearby，正文用 `locationRestriction.circle`；文字检索：`POST` searchText，正文用 `textQuery` 加 `locationBias.circle`。请求头 `Content-Type: application/json`、`X-Goog-Api-Key`、`X-Goog-FieldMask: ${GOOGLE_MAPS_FIELD_MASK}`。少了 `circle` 会 400。2026-12-12 实测两个正文都返回 HTTP 200 且响应里有 `places`；正文 `{}` 返回 HTTP 400，`Location restriction unspecified`。
-
-```json
-{
-  "locationRestriction": {
-    "circle": {
-      "center": { "latitude": 22.3193, "longitude": 114.1694 },
-      "radius": 3000.0
-    }
-  }
-}
-```
-
-```json
-{
-  "textQuery": "粤菜",
-  "locationBias": {
-    "circle": {
-      "center": { "latitude": 22.3193, "longitude": 114.1694 },
-      "radius": 3000.0
-    }
-  }
-}
-```
-
-- 地点照片：`GET ${GOOGLE_MAPS_PLACES_PHOTO_PREFIX}/{photo.name}/media?maxHeightPx=800`，请求头 `X-Goog-Api-Key`。`photo.name` 的值是 `places/{placeId}/photos/{photoId}`；必须带 `maxHeightPx` 或 `maxWidthPx`（1–4800）。默认重定向到图片，服务端跟随重定向取回字节再交给浏览器；客户端 `img` 指向自己的路由，不带 Key。2026-12-12 实测跟随重定向后为 `image/jpeg`。
-
-##### 性能要求
-
-- 后面的地点检索复用这次坐标，不要再打一次。
-
-##### 关键陷阱
-
-- Key 放置规则：Geocoding、Directions 把 Key 放查询参数 `key`；Places 与地点照片把 Key 放请求头 `X-Goog-Api-Key`。禁止用 HTTP 引用来源限制这把 Key（服务端请求没有 Referer，会返回 `REQUEST_DENIED`）；Key 的应用限制用 IP 地址，本机开发可暂不限制；在 Google Cloud 只启用实际调用的 API。
-- Geocoding、Directions 与 Places 的 host 不同，禁止把 `https://maps.googleapis.com` 当成统一 base。
-- 是否在中国大陆看地理编码结果里 `country` 的短码：`CN` 是中国大陆，`HK`、`MO`、`TW` 和其他国家不是；浏览器坐标先做一次逆地理编码，不写经纬度方框。
-- 浏览器打开 `https://www.google.com/maps/dir/?api=1&destination=纬度,经度`。
 
 ### 天气与城市坐标 — Open-Meteo
 
@@ -606,7 +478,7 @@ npm ci
 本节只写工具和跑法。业务用例、夹具和通过标准写在该项目的测试文件里，不写在需求里，也不写在这里。
 
 - 单元和组件用 Vitest。要渲染页面时用 `jsdom` 和 Testing Library。
-- 接口和集成用同一套 Vitest，请求打到本机路由。外部地图、对话和图像用夹具，不出网。
+- 接口和集成用同一套 Vitest，请求打到本机路由。外部对话和图像用夹具，不出网。
 - 测试文件点名的浏览器旅程用 Playwright。没有点名就不跑端到端。
 - 至少一条关键用户旅程用真实浏览器 E2E 覆盖。
 - 测试数据放临时目录（可用 `DATA_DIR` 指定），不用项目的 `data/`。密钥不进测试代码，不进日志。
